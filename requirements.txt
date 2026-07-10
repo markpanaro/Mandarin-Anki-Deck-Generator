@@ -1,0 +1,4 @@
+pypinyin
+genanki
+edge-tts
+argostranslate
