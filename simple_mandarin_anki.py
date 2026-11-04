@@ -17,7 +17,7 @@ import html
 import re
 import zipfile
 from pathlib import Path
-from typing import Iterator
+from typing import Iterable, Iterator
 
 import edge_tts
 import genanki
@@ -36,11 +36,11 @@ def note_guid(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
-def read_terms(path: Path) -> list[str]:
+def normalize_terms(lines: Iterable[str]) -> list[str]:
     seen = set()
     terms = []
 
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in lines:
         text = line.strip()
         if not text:
             continue
@@ -54,6 +54,10 @@ def read_terms(path: Path) -> list[str]:
             terms.append(text)
 
     return terms
+
+
+def read_terms(path: Path) -> list[str]:
+    return normalize_terms(path.read_text(encoding="utf-8").splitlines())
 
 
 def iter_cedict_lines(path: Path) -> Iterator[str]:
