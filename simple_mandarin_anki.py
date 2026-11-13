@@ -13,7 +13,7 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from generator import build_deck
+from generator import build_deck, prepare_cards, read_terms
 
 
 def main() -> None:
@@ -29,13 +29,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    terms = read_terms(args.input)
+
+    cards = prepare_cards(
+        terms=terms,
+        cedict_file=args.cedict,
+        translate_missing=args.translate_missing,
+    )
+
     asyncio.run(
         build_deck(
-            input_file=args.input,
-            cedict_file=args.cedict,
+            cards=cards,
             deck_name=args.deck,
             output_file=args.output,
-            translate_missing=args.translate_missing,
         )
     )
 

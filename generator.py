@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import gzip
 import hashlib
 import html
@@ -12,6 +13,13 @@ from pypinyin import Style, lazy_pinyin
 
 VOICE = "zh-CN-XiaoxiaoNeural"
 CEDICT_RE = re.compile(r"^(\S+)\s+(\S+)\s+\[(.*?)\]\s+/(.*)/$")
+
+
+@dataclass
+class PreparedCard:
+    hanzi: str
+    pinyin: str
+    english: str
 
 
 def stable_id(text: str) -> int:
@@ -146,6 +154,58 @@ def translate_with_argos(text: str) -> str:
     return translated or "[translation not found]"
 
 
+def prepare_cards(
+    terms: list[str],
+    cedict_file: Path,
+    translate_missing: bool,
+) -> list[PreparedCard]:
+    if not terms:
+        raise SystemExit("No Mandarin terms found.")
+
+    print("Loading CC-CEDICT...")
+    definitions = load_cedict(cedict_file)
+
+    if translate_missing:
+        install_argos_zh_en_if_needed()
+
+    cards = []
+    translated_phrases = []
+    missing_english = []
+
+    for term in terms:
+        card_pinyin = make_pinyin(term)
+        english = definitions.get(term, "")
+
+        if not english and translate_missing:
+            english = translate_with_argos(term)
+            translated_phrases.append(term)
+
+        if not english:
+            english = "[definition not found]"
+            missing_english.append(term)
+
+        cards.append(
+            PreparedCard(
+                hanzi=term,
+                pinyin=card_pinyin,
+                english=english,
+            )
+        )
+
+    if translated_phrases:
+        print(f"Used Argos translation fallback for {len(translated_phrases)} item(s).")
+
+    if missing_english:
+        print()
+        print(f"English not found for {len(missing_english)} item(s):")
+        for item in missing_english[:20]:
+            print(f"- {item}")
+        if len(missing_english) > 20:
+            print(f"...and {len(missing_english) - 20} more")
+
+    return cards
+
+
 def make_model() -> genanki.Model:
     return genanki.Model(
         stable_id("simple-mandarin-audio-model-v2"),
@@ -201,21 +261,12 @@ class StableNote(genanki.Note):
 
 
 async def build_deck(
-    input_file: Path,
-    cedict_file: Path,
+    cards: list[PreparedCard],
     deck_name: str,
     output_file: Path,
-    translate_missing: bool,
 ) -> None:
-    terms = read_terms(input_file)
-    if not terms:
-        raise SystemExit("No Mandarin terms found in input file.")
-
-    print("Loading CC-CEDICT...")
-    definitions = load_cedict(cedict_file)
-
-    if translate_missing:
-        install_argos_zh_en_if_needed()
+    if not cards:
+        raise SystemExit("No cards to build.")
 
     media_dir = output_file.parent / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
@@ -223,33 +274,22 @@ async def build_deck(
     model = make_model()
     deck = genanki.Deck(stable_id(deck_name), deck_name)
     media_files = []
-    translated_phrases = []
-    missing_english = []
 
     print("Creating cards and audio...")
-    for term in terms:
-        pinyin = make_pinyin(term)
-        english = definitions.get(term, "")
 
-        if not english and translate_missing:
-            english = translate_with_argos(term)
-            translated_phrases.append(term)
-
-        if not english:
-            english = "[definition not found]"
-            missing_english.append(term)
-
-        filename = audio_filename(term)
+    for card in cards:
+        filename = audio_filename(card.hanzi)
         audio_path = media_dir / filename
-        await make_audio(term, audio_path)
+
+        await make_audio(card.hanzi, audio_path)
         media_files.append(str(audio_path))
 
         note = StableNote(
             model=model,
             fields=[
-                html.escape(term),
-                html.escape(pinyin),
-                html.escape(english),
+                html.escape(card.hanzi),
+                html.escape(card.pinyin),
+                html.escape(card.english),
                 f"[sound:{filename}]",
             ],
         )
@@ -257,21 +297,11 @@ async def build_deck(
 
     package = genanki.Package(deck)
     package.media_files = media_files
+
     output_file.parent.mkdir(parents=True, exist_ok=True)
     package.write_to_file(str(output_file))
 
     print()
-    print(f"Created {len(terms)} cards")
+    print(f"Created {len(cards)} cards")
     print(f"Anki package: {output_file}")
     print(f"Audio cache:   {media_dir}")
-
-    if translated_phrases:
-        print(f"Used Argos translation fallback for {len(translated_phrases)} item(s).")
-
-    if missing_english:
-        print()
-        print(f"English not found for {len(missing_english)} item(s):")
-        for item in missing_english[:20]:
-            print(f"- {item}")
-        if len(missing_english) > 20:
-            print(f"...and {len(missing_english) - 20} more")
