@@ -1,4 +1,5 @@
 pypinyin
 genanki
 edge-tts
-argostranslate
+lara-sdk
+python-dotenv

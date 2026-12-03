@@ -25,7 +25,7 @@ def main() -> None:
     parser.add_argument(
         "--translate-missing",
         action="store_true",
-        help="Use Argos Translate for phrases/sentences not found in CC-CEDICT",
+        help="Use Lara for phrases/sentences not found in CC-CEDICT",
     )
     args = parser.parse_args()
 

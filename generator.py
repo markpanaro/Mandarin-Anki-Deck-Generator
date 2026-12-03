@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 import gzip
 import hashlib
@@ -7,8 +8,10 @@ import zipfile
 from pathlib import Path
 from typing import Iterable, Iterator
 
+from dotenv import load_dotenv
 import edge_tts
 import genanki
+from lara_sdk import Credentials, Translator
 from pypinyin import Style, lazy_pinyin
 
 VOICE = "zh-CN-XiaoxiaoNeural"
@@ -113,44 +116,36 @@ async def make_audio(text: str, output_path: Path) -> None:
     await tts.save(str(output_path))
 
 
-def install_argos_zh_en_if_needed() -> None:
-    """Install the Argos zh->en package if it is not already installed."""
-    try:
-        import argostranslate.package
-        import argostranslate.translate
-    except ImportError as exc:
+def create_lara_translator() -> Translator:
+    load_dotenv()
+
+    access_key_id = os.getenv("LARA_ACCESS_KEY_ID")
+    access_key_secret = os.getenv("LARA_ACCESS_KEY_SECRET")
+
+    if not access_key_id or not access_key_secret:
         raise SystemExit(
-            "Argos Translate is not installed. Run this first:\n"
-            "pip install argostranslate"
-        ) from exc
+            "Lara credentials are not configured. "
+            "Set LARA_ACCESS_KEY_ID and LARA_ACCESS_KEY_SECRET."
+        )
 
-    installed = argostranslate.translate.get_installed_languages()
-    zh = next((lang for lang in installed if lang.code == "zh"), None)
-    en = next((lang for lang in installed if lang.code == "en"), None)
+    credentials = Credentials(
+        access_key_id=access_key_id,
+        access_key_secret=access_key_secret,
+    )
 
-    if zh and en:
-        try:
-            zh.get_translation(en)
-            return
-        except Exception:
-            pass
-
-    print("Installing Argos Chinese -> English translation package. This may take a few minutes...")
-    argostranslate.package.update_package_index()
-    available = argostranslate.package.get_available_packages()
-    package = next((p for p in available if p.from_code == "zh" and p.to_code == "en"), None)
-
-    if package is None:
-        raise SystemExit("Could not find an Argos zh->en package.")
-
-    package_path = package.download()
-    argostranslate.package.install_from_path(package_path)
+    return Translator(credentials)
 
 
-def translate_with_argos(text: str) -> str:
-    import argostranslate.translate
+def translate_with_lara(translator: Translator, text: str) -> str:
+    result = translator.translate(
+        text,
+        source="zh-TW",
+        target="en-US",
+        style="fluid",
+        no_trace=True,
+    )
 
-    translated = argostranslate.translate.translate(text, "zh", "en").strip()
+    translated = result.translation.strip()
     return translated or "[translation not found]"
 
 
@@ -165,8 +160,7 @@ def prepare_cards(
     print("Loading CC-CEDICT...")
     definitions = load_cedict(cedict_file)
 
-    if translate_missing:
-        install_argos_zh_en_if_needed()
+    translator = create_lara_translator() if translate_missing else None
 
     cards = []
     translated_phrases = []
@@ -177,7 +171,7 @@ def prepare_cards(
         english = definitions.get(term, "")
 
         if not english and translate_missing:
-            english = translate_with_argos(term)
+            english = translate_with_lara(translator, term)
             translated_phrases.append(term)
 
         if not english:
@@ -193,7 +187,7 @@ def prepare_cards(
         )
 
     if translated_phrases:
-        print(f"Used Argos translation fallback for {len(translated_phrases)} item(s).")
+        print(f"Used Lara translation fallback for {len(translated_phrases)} item(s).")
 
     if missing_english:
         print()
