@@ -3,3 +3,4 @@ genanki
 edge-tts
 lara-sdk
 python-dotenv
+Flask

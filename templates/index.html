@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mandarin Anki Generator</title>
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+<body>
+    <main class="container">
+        <header>
+            <h1>Mandarin Anki Generator</h1>
+            <p>
+                Turn Traditional Chinese words, phrases, and sentences
+                into Anki cards.
+            </p>
+        </header>
+
+        <form method="post">
+            <div class="field">
+                <label for="deck_name">Deck name</label>
+                <input
+                    id="deck_name"
+                    name="deck_name"
+                    type="text"
+                    value="{{ deck_name }}"
+                >
+            </div>
+
+            <div class="field">
+                <label for="terms">Mandarin</label>
+                <textarea
+                    id="terms"
+                    name="terms"
+                    rows="10"
+                    placeholder="謝謝&#10;我今天很忙。&#10;我真的受不了了。"
+                >{{ raw_terms }}</textarea>
+                <p class="hint">
+                    Enter one Traditional Chinese word, phrase, or sentence per line.
+                </p>
+            </div>
+
+            <label class="checkbox">
+                <input
+                    type="checkbox"
+                    name="translate_missing"
+                    {% if translate_missing %}checked{% endif %}
+                >
+                Use Lara for phrases and sentences not found in CC-CEDICT
+            </label>
+
+            <button type="submit">Prepare cards</button>
+        </form>
+
+        {% if error %}
+            <p class="error">{{ error }}</p>
+        {% endif %}
+
+        {% if cards %}
+            <section class="preview">
+                <div class="preview-heading">
+                    <h2>Card preview</h2>
+                    <span>{{ cards|length }} cards</span>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Mandarin</th>
+                                <th>Pinyin</th>
+                                <th>English</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for card in cards %}
+                                <tr>
+                                    <td lang="zh-Hant">{{ card.hanzi }}</td>
+                                    <td>{{ card.pinyin }}</td>
+                                    <td>{{ card.english }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endif %}
+    </main>
+</body>
+</html>
