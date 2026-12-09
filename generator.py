@@ -153,7 +153,7 @@ def prepare_cards(
     terms: list[str],
     cedict_file: Path,
     translate_missing: bool,
-) -> list[PreparedCard]:
+) -> tuple[list[PreparedCard], int]:
     if not terms:
         raise SystemExit("No Mandarin terms found.")
 
@@ -197,7 +197,7 @@ def prepare_cards(
         if len(missing_english) > 20:
             print(f"...and {len(missing_english) - 20} more")
 
-    return cards
+    return cards, len(translated_phrases)
 
 
 def make_model() -> genanki.Model:

@@ -31,7 +31,7 @@ def main() -> None:
 
     terms = read_terms(args.input)
 
-    cards = prepare_cards(
+    cards, _ = prepare_cards(
         terms=terms,
         cedict_file=args.cedict,
         translate_missing=args.translate_missing,
