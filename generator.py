@@ -12,10 +12,14 @@ from dotenv import load_dotenv
 import edge_tts
 import genanki
 from lara_sdk import Credentials, Translator
-from pypinyin import Style, lazy_pinyin
+from pypinyin import Style, lazy_pinyin, load_phrases_dict
+from pypinyin.contrib.tone_convert import to_tone
 
-VOICE = "zh-CN-XiaoxiaoNeural"
+VOICE = "zh-TW-HsiaoChenNeural"
 CEDICT_RE = re.compile(r"^(\S+)\s+(\S+)\s+\[(.*?)\]\s+/(.*)/$")
+CEDICT_TAIWAN_RE = re.compile(r"Taiwan pr\. \[([^\]]+)\]")
+
+_cedict_pinyin_loaded = False
 
 
 @dataclass
@@ -99,8 +103,85 @@ def load_cedict(path: Path) -> dict[str, str]:
     return definitions
 
 
+def cedict_to_tone_marks(
+    cedict_pinyin: str,
+    length: int,
+    allow_neutral: bool,
+) -> list[list[str]] | None:
+    """Convert CC-CEDICT pinyin ("yin2 hang2") to pypinyin's phrase format.
+
+    Returns None for anything we should leave to pypinyin's own rules: a
+    syllable count that does not match the word, symbols, etc. Main
+    CC-CEDICT readings are not allowed neutral tones, because it writes
+    xie4 xie5 where pypinyin's xiè xiè is more accurate, at least for Taiwan.
+    """
+    syllables = cedict_pinyin.split()
+    if len(syllables) != length:
+        return None
+
+    allowed_tones = "12345" if allow_neutral else "1234"
+    converted = []
+
+    for syllable in syllables:
+        letters = syllable[:-1].replace("u:", "v")
+        has_vowel = any(letter in "aeiouv" for letter in letters)
+        if not letters.isalpha() or not has_vowel or syllable[-1] not in allowed_tones:
+            return None
+        converted.append([to_tone(syllable.replace("u:", "v").lower())])
+
+    return converted
+
+
+def load_cedict_pinyin(path: Path) -> None:
+    """Teach pypinyin the Traditional phrase readings listed in CC-CEDICT.
+
+    pypinyin's built-in phrase data is mostly Simplified, so Traditional words
+    such as 銀行 are read one character at a time (yín xíng). Where CC-CEDICT
+    gives one clear reading we use it, and where it notes a Taiwan
+    pronunciation we use that. Words with conflicting or alternate readings,
+    and anything containing 一 or 不 (tone sandhi changes), are left to pypinyin.
+    Runs once per process.
+    """
+    global _cedict_pinyin_loaded
+
+    if _cedict_pinyin_loaded:
+        return
+
+    readings = {}
+    phrases = {}
+
+    for line in iter_cedict_lines(path):
+        match = CEDICT_RE.match(line.strip())
+        if not match:
+            continue
+
+        word, _simplified, cedict_pinyin, defs = match.groups()
+        if len(word) < 2 or "一" in word or "不" in word:
+            continue
+
+        readings.setdefault(word, set()).add(cedict_pinyin)
+
+        taiwan = CEDICT_TAIWAN_RE.findall(defs)
+        if len(taiwan) == 1:
+            converted = cedict_to_tone_marks(taiwan[0], len(word), allow_neutral=True)
+        elif "also pr." in defs:
+            converted = None
+        else:
+            converted = cedict_to_tone_marks(cedict_pinyin, len(word), allow_neutral=False)
+
+        if converted:
+            phrases[word] = converted
+
+    load_phrases_dict(
+        {word: p for word, p in phrases.items() if len(readings[word]) == 1}
+    )
+    _cedict_pinyin_loaded = True
+
+
 def make_pinyin(text: str) -> str:
-    return " ".join(lazy_pinyin(text, style=Style.TONE, strict=False))
+    pinyin = " ".join(lazy_pinyin(text, style=Style.TONE, strict=False))
+    # pypinyin returns punctuation as its own token; drop the space before it.
+    return re.sub(r"\s+([，。！？；：、])", r"\1", pinyin)
 
 
 def audio_filename(text: str) -> str:
@@ -159,6 +240,7 @@ def prepare_cards(
 
     print("Loading CC-CEDICT...")
     definitions = load_cedict(cedict_file)
+    load_cedict_pinyin(cedict_file)
 
     translator = create_lara_translator() if translate_missing else None
 

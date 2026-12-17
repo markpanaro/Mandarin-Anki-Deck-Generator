@@ -6,7 +6,7 @@ Output: an Anki .apkg deck with Hanzi on front, pinyin + English + audio on back
 
 English behavior:
 - First tries CC-CEDICT for dictionary definitions.
-- If not found and --translate-missing is used, uses Argos Translate as a phrase/sentence fallback.
+- If not found and --translate-missing is used, uses Lara Translate as a phrase/sentence fallback.
 """
 
 import argparse
