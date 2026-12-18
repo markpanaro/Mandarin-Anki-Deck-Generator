@@ -13,7 +13,7 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from generator import build_deck, prepare_cards, read_terms
+from generator import GeneratorError, build_deck, prepare_cards, read_terms
 
 
 def main() -> None:
@@ -29,21 +29,24 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    terms = read_terms(args.input)
+    try:
+        terms = read_terms(args.input)
 
-    cards, _ = prepare_cards(
-        terms=terms,
-        cedict_file=args.cedict,
-        translate_missing=args.translate_missing,
-    )
-
-    asyncio.run(
-        build_deck(
-            cards=cards,
-            deck_name=args.deck,
-            output_file=args.output,
+        cards, _ = prepare_cards(
+            terms=terms,
+            cedict_file=args.cedict,
+            translate_missing=args.translate_missing,
         )
-    )
+
+        asyncio.run(
+            build_deck(
+                cards=cards,
+                deck_name=args.deck,
+                output_file=args.output,
+            )
+        )
+    except GeneratorError as error:
+        raise SystemExit(error)
 
 
 if __name__ == "__main__":

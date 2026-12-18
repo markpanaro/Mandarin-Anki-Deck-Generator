@@ -1,8 +1,10 @@
+import asyncio
 import os
 from dataclasses import dataclass
 import gzip
 import hashlib
 import html
+import logging
 import re
 import zipfile
 from pathlib import Path
@@ -19,7 +21,18 @@ VOICE = "zh-TW-HsiaoChenNeural"
 CEDICT_RE = re.compile(r"^(\S+)\s+(\S+)\s+\[(.*?)\]\s+/(.*)/$")
 CEDICT_TAIWAN_RE = re.compile(r"Taiwan pr\. \[([^\]]+)\]")
 
+TRANSLATION_FAILED = "[translation failed]"
+MAX_LARA_FAILURES_IN_A_ROW = 3
+AUDIO_ATTEMPTS = 3
+AUDIO_RETRY_DELAY_SECONDS = 1
+
 _cedict_pinyin_loaded = False
+
+logger = logging.getLogger(__name__)
+
+
+class GeneratorError(Exception):
+    """An expected problem whose message is safe to show to the user."""
 
 
 @dataclass
@@ -193,8 +206,23 @@ async def make_audio(text: str, output_path: Path) -> None:
     if output_path.exists():
         return
 
-    tts = edge_tts.Communicate(text=text, voice=VOICE)
-    await tts.save(str(output_path))
+    for attempt in range(1, AUDIO_ATTEMPTS + 1):
+        try:
+            tts = edge_tts.Communicate(text=text, voice=VOICE)
+            await tts.save(str(output_path))
+            return
+        except Exception as error:
+            # A failed save can leave an empty file that would later look cached.
+            output_path.unlink(missing_ok=True)
+
+            if attempt == AUDIO_ATTEMPTS:
+                logger.exception("Audio generation failed for %r", text)
+                raise GeneratorError(
+                    "The audio service did not respond. Please try again."
+                ) from error
+
+            logger.warning("Audio attempt %d failed for %r; retrying", attempt, text)
+            await asyncio.sleep(AUDIO_RETRY_DELAY_SECONDS)
 
 
 def create_lara_translator() -> Translator:
@@ -204,7 +232,7 @@ def create_lara_translator() -> Translator:
     access_key_secret = os.getenv("LARA_ACCESS_KEY_SECRET")
 
     if not access_key_id or not access_key_secret:
-        raise SystemExit(
+        raise GeneratorError(
             "Lara credentials are not configured. "
             "Set LARA_ACCESS_KEY_ID and LARA_ACCESS_KEY_SECRET."
         )
@@ -236,7 +264,7 @@ def prepare_cards(
     translate_missing: bool,
 ) -> tuple[list[PreparedCard], int]:
     if not terms:
-        raise SystemExit("No Mandarin terms found.")
+        raise GeneratorError("No Mandarin terms found.")
 
     print("Loading CC-CEDICT...")
     definitions = load_cedict(cedict_file)
@@ -246,15 +274,30 @@ def prepare_cards(
 
     cards = []
     translated_phrases = []
+    failed_translations = []
     missing_english = []
+    lara_failures_in_a_row = 0
+    lara_stopped = False
 
     for term in terms:
         card_pinyin = make_pinyin(term)
         english = definitions.get(term, "")
 
         if not english and translate_missing:
-            english = translate_with_lara(translator, term)
-            translated_phrases.append(term)
+            if lara_stopped:
+                english = TRANSLATION_FAILED
+                failed_translations.append(term)
+            else:
+                try:
+                    english = translate_with_lara(translator, term)
+                    translated_phrases.append(term)
+                    lara_failures_in_a_row = 0
+                except Exception:
+                    logger.exception("Lara translation failed for %r", term)
+                    english = TRANSLATION_FAILED
+                    failed_translations.append(term)
+                    lara_failures_in_a_row += 1
+                    lara_stopped = lara_failures_in_a_row >= MAX_LARA_FAILURES_IN_A_ROW
 
         if not english:
             english = "[definition not found]"
@@ -270,6 +313,16 @@ def prepare_cards(
 
     if translated_phrases:
         print(f"Used Lara translation fallback for {len(translated_phrases)} item(s).")
+
+    if failed_translations:
+        print(f"Lara translation failed for {len(failed_translations)} item(s).")
+
+        # Nothing was translated, so the service itself is the problem.
+        if not translated_phrases:
+            raise GeneratorError(
+                "The translation service is not responding. "
+                "Untick the Lara option or try again later."
+            )
 
     if missing_english:
         print()
@@ -342,7 +395,7 @@ async def build_deck(
     output_file: Path,
 ) -> None:
     if not cards:
-        raise SystemExit("No cards to build.")
+        raise GeneratorError("No cards to build.")
 
     media_dir = output_file.parent / "media"
     media_dir.mkdir(parents=True, exist_ok=True)

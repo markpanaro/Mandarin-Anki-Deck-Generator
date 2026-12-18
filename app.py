@@ -6,6 +6,7 @@ from flask import Flask, abort, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
 from generator import (
+    GeneratorError,
     PreparedCard,
     build_deck,
     normalize_terms,
@@ -44,6 +45,8 @@ def index():
                     cedict_file=CEDICT_FILE,
                     translate_missing=translate_missing,
                 )
+            except GeneratorError as exc:
+                error = str(exc)
             except Exception:
                 app.logger.exception("Card preparation failed")
                 error = "Could not prepare cards. Check the terminal for details."
@@ -119,6 +122,9 @@ def download_deck():
         response.call_on_close(temp_dir.cleanup)
         return response
 
+    except GeneratorError as exc:
+        temp_dir.cleanup()
+        abort(500, str(exc))
     except Exception:
         temp_dir.cleanup()
         app.logger.exception("Deck generation failed")
