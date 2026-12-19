@@ -88,6 +88,13 @@ def index():
     )
 
 
+@app.errorhandler(400)
+@app.errorhandler(500)
+def plain_text_error(error):
+    # The download script shows this text to the user instead of an HTML page.
+    return error.description, error.code, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 @app.post("/download")
 def download_deck():
     deck_name = request.form.get("deck_name", "").strip()

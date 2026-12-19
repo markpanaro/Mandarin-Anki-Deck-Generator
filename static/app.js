@@ -1,6 +1,24 @@
 const cardCount = document.querySelector("[data-card-count]");
 const downloadButton = document.querySelector("[data-download-button]");
+const prepareButton = document.querySelector("[data-prepare-button]");
 const form = downloadButton?.closest("form");
+
+const DOWNLOAD_ERROR_MESSAGE = "Could not generate the deck. Please try again.";
+
+async function getErrorMessage(response) {
+    try {
+        const text = (await response.text()).trim();
+
+        // Only show short plain text, never a full HTML error page.
+        if (text && text.length <= 300 && !text.startsWith("<")) {
+            return text;
+        }
+    } catch (error) {
+        // Fall through to the generic message below.
+    }
+
+    return DOWNLOAD_ERROR_MESSAGE;
+}
 
 function updateCardCount() {
     const rows = document.querySelectorAll("[data-card-row]");
@@ -55,7 +73,8 @@ if (form && downloadButton) {
             });
 
             if (!response.ok) {
-                throw new Error("Deck generation failed.");
+                alert(await getErrorMessage(response));
+                return;
             }
 
             const blob = await response.blob();
@@ -74,10 +93,31 @@ if (form && downloadButton) {
             URL.revokeObjectURL(url);
         } catch (error) {
             console.error(error);
-            alert("Could not generate the deck. Please try again.");
+            alert(DOWNLOAD_ERROR_MESSAGE);
         } finally {
             downloadButton.textContent = originalText;
             updateCardCount();
+        }
+    });
+}
+
+if (prepareButton) {
+    const prepareText = prepareButton.textContent;
+
+    prepareButton.closest("form").addEventListener("submit", (event) => {
+        if (event.submitter !== prepareButton) {
+            return;
+        }
+
+        prepareButton.disabled = true;
+        prepareButton.textContent = "Preparing...";
+    });
+
+    // Coming back with the browser's Back button can restore a stuck button.
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+            prepareButton.disabled = false;
+            prepareButton.textContent = prepareText;
         }
     });
 }
