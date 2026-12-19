@@ -19,11 +19,34 @@ app = Flask(__name__)
 BASE_DIR = Path(__file__).resolve().parent
 CEDICT_FILE = BASE_DIR / "cedict_1_0_ts_utf-8_mdbg.txt"
 
+MAX_CARDS = 100
+MAX_TERM_CHARS = 100
+MAX_DETAIL_CHARS = 1000
+MAX_DECK_NAME_CHARS = 100
+
+
+def check_prepare_limits(terms: list[str], deck_name: str) -> str | None:
+    """Return a message for the first limit that is broken, or None."""
+    if len(deck_name) > MAX_DECK_NAME_CHARS:
+        return f"The deck name is longer than {MAX_DECK_NAME_CHARS} characters."
+
+    if len(terms) > MAX_CARDS:
+        return f"Too many items ({len(terms)}). The limit is {MAX_CARDS} per deck."
+
+    for number, term in enumerate(terms, start=1):
+        if len(term) > MAX_TERM_CHARS:
+            return (
+                f"Item {number} (starting \"{term[:10]}\") is longer than "
+                f"{MAX_TERM_CHARS} characters."
+            )
+
+    return None
+
 
 @app.route("/", methods=["GET", "POST"])
 def index():
     raw_terms = ""
-    deck_name = "Mandarin-Dev::Web Preview"
+    deck_name = "Mandarin"
     translate_missing = True
     lara_count = 0
     cards = None
@@ -39,6 +62,9 @@ def index():
         if not terms:
             error = "Enter at least one Mandarin word, phrase, or sentence."
         else:
+            error = check_prepare_limits(terms, deck_name)
+
+        if not error:
             try:
                 cards, lara_count = prepare_cards(
                     terms=terms,
@@ -69,6 +95,9 @@ def download_deck():
     if not deck_name:
         abort(400, "Deck name is required.")
 
+    if len(deck_name) > MAX_DECK_NAME_CHARS:
+        abort(400, "Deck name is too long.")
+
     hanzi_values = request.form.getlist("hanzi")
     pinyin_values = request.form.getlist("pinyin")
     english_values = request.form.getlist("english")
@@ -79,6 +108,9 @@ def download_deck():
         == len(english_values)
     ):
         abort(400, "Invalid card data.")
+
+    if len(hanzi_values) > MAX_CARDS:
+        abort(400, "Too many cards.")
 
     cards = [
         PreparedCard(
@@ -96,6 +128,14 @@ def download_deck():
 
     if not cards:
         abort(400, "At least one card is required.")
+
+    for card in cards:
+        if (
+            len(card.hanzi) > MAX_TERM_CHARS
+            or len(card.pinyin) > MAX_DETAIL_CHARS
+            or len(card.english) > MAX_DETAIL_CHARS
+        ):
+            abort(400, "A card is too long.")
 
     temp_dir = tempfile.TemporaryDirectory()
     output_file = Path(temp_dir.name) / "deck.apkg"
