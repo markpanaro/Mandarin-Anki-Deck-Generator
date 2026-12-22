@@ -215,6 +215,18 @@ def audio_filename(text: str) -> str:
     return f"zh_{digest}.mp3"
 
 
+def has_speakable_text(text: str) -> bool:
+    """True if the text has at least one letter, digit or Chinese character."""
+    return any(char.isalnum() for char in text)
+
+
+def anki_field(text: str) -> str:
+    """Make text safe to store in an Anki card field."""
+    # "[" is written as an HTML entity so Anki cannot read text such as
+    # "[sound:...]" as a command. It still displays as "[".
+    return html.escape(text).replace("[", "&#91;")
+
+
 async def make_audio(text: str, output_path: Path) -> None:
     if output_path.exists():
         return
@@ -283,6 +295,12 @@ def prepare_cards(
 ) -> tuple[list[PreparedCard], int]:
     if not terms:
         raise GeneratorError("No Mandarin terms found.")
+
+    for term in terms:
+        if not has_speakable_text(term):
+            raise GeneratorError(
+                f"\"{term}\" has no text to pronounce. Remove it and try again."
+            )
 
     print("Loading CC-CEDICT...")
     definitions = load_cedict(cedict_file)
@@ -434,9 +452,9 @@ async def build_deck(
         note = StableNote(
             model=model,
             fields=[
-                html.escape(card.hanzi),
-                html.escape(card.pinyin),
-                html.escape(card.english),
+                anki_field(card.hanzi),
+                anki_field(card.pinyin),
+                anki_field(card.english),
                 f"[sound:{filename}]",
             ],
         )

@@ -9,6 +9,7 @@ from generator import (
     GeneratorError,
     PreparedCard,
     build_deck,
+    has_speakable_text,
     normalize_terms,
     prepare_cards,
 )
@@ -139,6 +140,9 @@ def download_deck():
         abort(400, "At least one card is required.")
 
     for card in cards:
+        if not has_speakable_text(card.hanzi):
+            abort(400, "A card has no text to pronounce.")
+
         if (
             len(card.hanzi) > MAX_TERM_CHARS
             or len(card.pinyin) > MAX_DETAIL_CHARS
