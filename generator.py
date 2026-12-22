@@ -206,8 +206,12 @@ def load_cedict_pinyin(path: Path) -> None:
 
 def make_pinyin(text: str) -> str:
     pinyin = " ".join(lazy_pinyin(text, style=Style.TONE, strict=False))
-    # pypinyin returns punctuation as its own token; drop the space before it.
-    return re.sub(r"\s+([，。！？；：、])", r"\1", pinyin)
+    # pypinyin returns punctuation as its own token, so joining the pieces with
+    # spaces leaves stray spaces around it. Tidy those up.
+    pinyin = re.sub(r"\s+", " ", pinyin)
+    pinyin = re.sub(r" ([，。！？；：、,.!?;:…”’」』）》)\]])", r"\1", pinyin)
+    pinyin = re.sub(r"([“‘「『（《(\[]) ", r"\1", pinyin)
+    return pinyin.strip()
 
 
 def audio_filename(text: str) -> str:
