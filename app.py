@@ -184,5 +184,11 @@ def download_deck():
         abort(500, "Could not generate the deck.")
 
 
+@app.get("/health")
+def health():
+    # Render calls this to check the service is running. Keep it cheap.
+    return {"status": "ok"}
+
+
 if __name__ == "__main__":
     app.run(debug=True)
