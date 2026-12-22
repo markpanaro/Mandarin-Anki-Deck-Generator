@@ -15,6 +15,8 @@ from generator import (
 
 
 app = Flask(__name__)
+# A full deck is well under 2 MB; anything larger is refused before it is read.
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
 BASE_DIR = Path(__file__).resolve().parent
 CEDICT_FILE = BASE_DIR / "cedict_1_0_ts_utf-8_mdbg.txt"
