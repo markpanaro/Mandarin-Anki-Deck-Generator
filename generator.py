@@ -74,7 +74,8 @@ def normalize_terms(lines: Iterable[str]) -> list[str]:
 
 
 def read_terms(path: Path) -> list[str]:
-    return normalize_terms(path.read_text(encoding="utf-8").splitlines())
+    # "utf-8-sig" also accepts files that start with a byte order mark (BOM).
+    return normalize_terms(path.read_text(encoding="utf-8-sig").splitlines())
 
 
 def iter_cedict_lines(path: Path) -> Iterator[str]:
@@ -244,11 +245,16 @@ def create_lara_translator() -> Translator:
     access_key_secret = os.getenv("LARA_ACCESS_KEY_SECRET")
 
     if not access_key_id or not access_key_secret:
-        raise GeneratorError(
+        # The setup details go to the log, not to the person using the site.
+        logger.error(
             "Lara credentials are not configured. "
             "Set LARA_ACCESS_KEY_ID and LARA_ACCESS_KEY_SECRET."
         )
-
+        raise GeneratorError(
+            "Lara translation is not available. "
+            "Untick the Lara option or try again later."
+        )
+    
     credentials = Credentials(
         access_key_id=access_key_id,
         access_key_secret=access_key_secret,

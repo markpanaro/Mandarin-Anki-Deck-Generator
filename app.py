@@ -77,7 +77,7 @@ def index():
                 error = str(exc)
             except Exception:
                 app.logger.exception("Card preparation failed")
-                error = "Could not prepare cards. Check the terminal for details."
+                error = "Could not prepare the cards. Please try again."
 
     return render_template(
         "index.html",
