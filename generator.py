@@ -20,6 +20,9 @@ from pypinyin.contrib.tone_convert import to_tone
 VOICE = "zh-TW-HsiaoChenNeural"
 CEDICT_RE = re.compile(r"^(\S+)\s+(\S+)\s+\[(.*?)\]\s+/(.*)/$")
 CEDICT_TAIWAN_RE = re.compile(r"Taiwan pr\. \[([^\]]+)\]")
+# CC-CEDICT lists some words more than once; these openings are not what a
+# learner wants to see when a better entry for the same word exists.
+WEAK_DEFINITION_RE = re.compile(r"(surname |(\w+ )?variant of |see |used in |abbr\. for )")
 
 TRANSLATION_FAILED = "[translation failed]"
 MAX_LARA_FAILURES_IN_A_ROW = 3
@@ -96,6 +99,7 @@ def iter_cedict_lines(path: Path) -> Iterator[str]:
 
 def load_cedict(path: Path) -> dict[str, str]:
     definitions = {}
+    weak_words = set()
 
     for line in iter_cedict_lines(path):
         line = line.strip()
@@ -109,9 +113,17 @@ def load_cedict(path: Path) -> dict[str, str]:
         traditional, simplified, _pinyin, defs = match.groups()
         meanings = [d.strip() for d in defs.split("/") if d.strip()]
         english = "; ".join(meanings[:2])
+        is_weak = not meanings or bool(WEAK_DEFINITION_RE.match(meanings[0]))
 
-        definitions.setdefault(simplified, english)
-        definitions.setdefault(traditional, english)
+        for word in (simplified, traditional):
+            # Keep the first entry, unless it is weak and this one is better.
+            if word not in definitions or (word in weak_words and not is_weak):
+                definitions[word] = english
+
+                if is_weak:
+                    weak_words.add(word)
+                else:
+                    weak_words.discard(word)
 
     return definitions
 
