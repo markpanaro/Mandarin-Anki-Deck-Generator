@@ -231,14 +231,34 @@ def anki_field(text: str) -> str:
     return html.escape(text).replace("[", "&#91;")
 
 
+def looks_like_mp3(path: Path) -> bool:
+    """Check the file starts like an MP3: an ID3 tag or an audio frame header."""
+    with path.open("rb") as file:
+        start = file.read(3)
+
+    if start == b"ID3":
+        return True
+
+    # An MP3 audio frame starts with 11 set bits (0xFF, then 0xE0 or higher).
+    return len(start) >= 2 and start[0] == 0xFF and (start[1] & 0xE0) == 0xE0
+
+
 async def make_audio(text: str, output_path: Path) -> None:
     if output_path.exists():
-        return
+        if looks_like_mp3(output_path):
+            return
+
+        # A cached file that is not audio would be put into the deck as it is.
+        output_path.unlink()
 
     for attempt in range(1, AUDIO_ATTEMPTS + 1):
         try:
             tts = edge_tts.Communicate(text=text, voice=VOICE)
             await tts.save(str(output_path))
+
+            if not looks_like_mp3(output_path):
+                raise ValueError("The audio service did not return an MP3 file.")
+
             return
         except Exception as error:
             # A failed save can leave an empty file that would later look cached.
