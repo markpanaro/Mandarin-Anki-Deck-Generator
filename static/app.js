@@ -122,4 +122,10 @@ if (prepareButton) {
     });
 }
 
+// Refreshing after "Prepare cards" would send the form again and use Lara again.
+// Replacing the history entry makes a refresh load a fresh page instead.
+if (window.history.replaceState) {
+    window.history.replaceState(null, "", window.location.href);
+}
+
 updateCardCount();
