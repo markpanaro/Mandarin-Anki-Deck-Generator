@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mandarin Anki Generator</title>
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+<body>
+    <main class="container">
+        <header>
+            <h1>Mandarin Anki Generator</h1>
+            <p>
+                Turn Traditional Chinese words, phrases, and sentences
+                into Anki cards.
+            </p>
+        </header>
+
+        <form method="post">
+            <div class="field">
+                <label for="deck_name">Deck name</label>
+                <input
+                    id="deck_name"
+                    name="deck_name"
+                    type="text"
+                    value="{{ deck_name }}"
+                >
+            </div>
+
+            <div class="field">
+                <label for="terms">Mandarin</label>
+                <textarea
+                    id="terms"
+                    name="terms"
+                    rows="10"
+                    placeholder="謝謝&#10;我今天很忙。&#10;我真的受不了了。"
+                >{{ raw_terms }}</textarea>
+
+                <p class="hint">
+                    Enter one Traditional Chinese word, phrase, or sentence per line.
+                </p>
+            </div>
+
+            <label class="checkbox">
+                <input
+                    type="checkbox"
+                    name="translate_missing"
+                    {% if translate_missing %}checked{% endif %}
+                >
+                Use Lara for phrases and sentences not found in CC-CEDICT
+            </label>
+
+            <button type="submit" data-prepare-button>Prepare cards</button>
+
+            {% if error %}
+                <p class="error">{{ error }}</p>
+            {% endif %}
+
+            {% if cards %}
+                <section class="preview">
+                    <div class="preview-heading">
+                        <h2>Review cards</h2>
+                        <span data-card-count>
+                            {{ cards|length }} cards
+                        </span>
+                    </div>
+
+                    <p class="hint review-hint">
+                        Edit any generated fields before downloading your deck.
+                    </p>
+
+                    {% if lara_count %}
+                        <p class="translation-summary">
+                            Used Lara Translate for {{ lara_count }}
+                            {% if lara_count == 1 %}card{% else %}cards{% endif %}.
+                        </p>
+                    {% endif %}
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Mandarin</th>
+                                    <th>Pinyin</th>
+                                    <th>English</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {% for card in cards %}
+                                    <tr data-card-row>
+                                        <td data-label="Mandarin">
+                                            <textarea
+                                                class="card-field hanzi-field"
+                                                name="hanzi"
+                                                rows="2"
+                                                lang="zh-Hant"
+                                            >{{ card.hanzi }}</textarea>
+                                        </td>
+
+                                        <td data-label="Pinyin">
+                                            <textarea
+                                                class="card-field"
+                                                name="pinyin"
+                                                rows="2"
+                                            >{{ card.pinyin }}</textarea>
+                                        </td>
+
+                                        <td data-label="English">
+                                            <textarea
+                                                class="card-field"
+                                                name="english"
+                                                rows="2"
+                                            >{{ card.english }}</textarea>
+                                        </td>
+
+                                        <td class="remove-cell" data-label="">
+                                            <button
+                                                type="button"
+                                                class="remove-card"
+                                            >
+                                                Remove
+                                            </button>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="review-actions">
+                        <button
+                            type="submit"
+                            formaction="{{ url_for('download_deck') }}"
+                            formmethod="post"
+                            data-download-button
+                        >
+                            Download Anki deck
+                        </button>
+                    </div>
+                </section>
+            {% endif %}
+        </form>
+    </main>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
